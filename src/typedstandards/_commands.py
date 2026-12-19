@@ -122,6 +122,7 @@ def view(
 def verify(
     input: Input,
     *,
+    package: Input | None = None,
     blobs: Iterable[str | os.PathLike[str]] = (),
     full: bool = True,
 ) -> dict[str, Any]:
@@ -129,14 +130,21 @@ def verify(
 
     ``full`` (the default) passes ``--json``, so the result carries every check's fields
     (``checks``) and the lifecycle resolution (``lifecycle``) beside ``ok``, ``nodeId`` and
-    ``failures``. ``blobs`` are local files for the record's BlobRefs. A record that does not
-    verify raises :class:`~typedstandards.errors.VerificationError`, whose ``document`` is the
-    verdict. A bundle a host serves, with its top-level ``trustRegistry``, reaches the CLI as
+    ``failures``. ``package`` is the package, as a mapping or the path of its JSON, for a
+    commitment view that does not carry it inline (``--package``, CLI 0.3.0); the CLI refuses it
+    beside a view that carries one. ``blobs`` are local files for the record's BlobRefs. A record
+    that does not verify raises :class:`~typedstandards.errors.VerificationError`, whose
+    ``document`` is the verdict. A bundle a host serves, with its top-level ``trustRegistry``, reaches the CLI as
     given (CLI 0.3.0 accepts the key; typedstandards#136).
     """
     if isinstance(blobs, (str, os.PathLike)):
         raise TypeError("blobs takes a list of paths, not one")
-    with _input_args(input, "--input") as args:
+    if package is not None and not isinstance(package, (Mapping, str, os.PathLike)):
+        raise TypeError(f"package takes a mapping or a path, not {type(package).__name__}")
+    with tempfile.TemporaryDirectory(prefix="typedstandards-verify-") as directory:
+        args = ["--input", _as_file(input, directory, "input.json", "--input")]
+        if package is not None:
+            args += ["--package", _as_file(package, directory, "package.json", "package")]
         for blob in blobs:
             args += ["--blob", os.fspath(blob)]
         if full:
