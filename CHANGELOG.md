@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.3.0 — 2026-12-19
+
+- The vendored CLI moves from `@typedstandards/cli` 0.2.0 to 0.4.0 (`CLI_VERSION = "0.4.0"`). The
+  vendored tree now holds produce-core 0.10.0, verify-core 0.16.1, `@noble/curves` and
+  `@noble/hashes` 2.5.1, and canonicalize 5.1.0. canonicalize 5.1.0 declares Node 22 or later; the
+  CLI declares 20.19 or later, and the full suite passes on Node 20.19.0 (measured on macOS, not
+  in CI), so the stated floor stays 20.19.
+- `declare(input)`: CLI 0.4.0's `declare`, which signs a host's declaration, a `content/host/v1`
+  record (hub ADR-0040; spec §8.15), and returns `{package, envelopeHash, signature}`. CLI 0.4.0's
+  `view` of a declaration requires `trust_registry_url`; without it, `view` raises `UsageError`.
+- `verify(input, *, package=None, ...)`: CLI 0.3.0's `--package <file>`, the package for a
+  commitment view that does not carry it inline, as a mapping (a temporary file) or a path.
+- `verify` passes a bundle a host serves to the CLI as given. Wrappers 0.1.0 to 0.2.1 removed its
+  top-level `trustRegistry` first (typedstandards#136); CLI 0.3.0 accepts the key. CLI 0.3.0 also
+  reads a served view's RFC 3161 token (check #7) and transparency-log inclusion proof (check #8)
+  offline, and reports the log's copy of the entry not checked on stderr, which the wrapper logs.
+- `verify --json` gains `checks.systemPrompt` (check #17, CLI 0.2.2). The CLI refuses a JSON text
+  that repeats a member name within an object with exit 2, `UsageError` (CLI 0.2.1,
+  typedstandards#145).
+- `show` reads checks #7, #8 and #17 as the CLI does: #7 `verified` (with the TSA) or the token's
+  reason; #8 `included` (with the log's origin), `matched`, or the proof's reason, and for a view
+  that names a log entry, "the log's copy of entry <id> is not checked offline"; #17 its status.
+  0.2.1 read #7 from a field verify-core does not emit, and read #8 from `hasRekor` alone, so a
+  served view with a verified inclusion proof read "no log entry carried".
+- `show` and `sidecar` given a path, and `publish` for a host file or a signed or attestation path,
+  refuse a JSON text that repeats a member name within an object, naming the member and the JSON
+  Pointer of its object, as verify-core's `parseStrictJson` does (typedstandards#145's remainder).
+  `show` and `sidecar` raise `ValueError`; `publish` raises `PublishRefusedError` before any write.
+- Tests: `tests/fixtures/record-*.verify.json` are re-captured with CLI 0.4.0 by
+  `tests/fixtures/capture_verify.py`, which signs nothing (the only change is `systemPrompt`), and
+  `show-*.html` gain the #17 line. `host-served.view.json` and `host-served.proofs.json` are the
+  CLI's own commitment-view fixtures, copied byte for byte.
+
 ## 0.2.1 — 2026-10-10
 
 - The token reaches each request through an `httpx.Auth` that holds it and withholds it from its

@@ -1,7 +1,7 @@
 """The README is the wheel's long description, shown on PyPI, where a relative link does not
 resolve. Every Markdown link and image in it is absolute (or an in-page ``#anchor``).
 
-It also pins the README's Node sentence: only the five commands, ``cli_version()`` and ``show``
+It also pins the README's Node sentence: only the six commands, ``cli_version()`` and ``show``
 without a result run the CLI and so need Node; the other helpers run without one.
 """
 

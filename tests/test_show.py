@@ -70,7 +70,7 @@ def test_renders_the_record_and_its_checks(record: str) -> None:
 
     # One line per check verify-core reported, each numbered as spec §9.2 numbers it.
     lines = re.findall(r"<li>(#\d+) [^:<]+:", html)
-    assert lines == ["#1", "#2", "#3", "#4", "#5", "#6", "#7", "#8", "#9", "#10", "#11", "#12", "#14", "#15", "#16"]
+    assert lines == [f"#{n}" for n in (*range(1, 13), 14, 15, 16, 17)]
     assert f"#14 Signer identity: {KEY_DERIVED_MATCH_LABEL}" in html
     assert f"#5 Key trust: {SELF_CERTIFIED_LABEL}" in html
 

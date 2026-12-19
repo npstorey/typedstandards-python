@@ -60,6 +60,9 @@
    "status": "contentProfile_absent",
    "producerProfile": "scripted-recomputation/example"
   },
+  "systemPrompt": {
+   "status": "not_applicable"
+  },
   "lifecycle": {
    "status": "withdrawn",
    "source": "attestation-chain",

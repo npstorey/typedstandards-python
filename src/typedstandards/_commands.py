@@ -1,10 +1,11 @@
-"""The five pass-through commands: ``sign``, ``withdraw``, ``attest``, ``view``, ``verify``.
+"""The six pass-through commands: ``sign``, ``declare``, ``withdraw``, ``attest``, ``view``, ``verify``.
 
 Each takes the CLI's inputs as Python values and returns the CLI's stdout parsed as JSON.
 An input given as a mapping is written as JSON to a temporary file, whose path the CLI reads and
 which is removed before the call returns; a ``str`` or ``os.PathLike`` is a path the CLI reads.
-No input reaches the CLI through a pipe: CLI 0.2.0 reads ``--input -`` with a synchronous read
-that fails with EAGAIN on a document larger than a pipe buffer holds (typedstandards#138). The
+No input reaches the CLI through a pipe: the CLI (0.2.0 to 0.4.0) reads ``--input -`` with a
+synchronous read that fails with EAGAIN on a document larger than a pipe buffer holds
+(typedstandards#138). The
 wrapper computes nothing the format defines: the CLI builds, signs, hashes and verifies.
 """
 
@@ -75,6 +76,19 @@ def sign(
         return run("sign", args)
 
 
+def declare(input: Input) -> dict[str, Any]:
+    """``typedstandards declare`` (CLI 0.4.0): sign a host's declaration, a ``content/host/v1``
+    record (hub ADR-0040; spec §8.15), from ``hostIdentifier``, ``signer`` and the declaration's
+    optional fields. Returns ``{package, envelopeHash, signature}``, the shape :func:`sign`
+    returns. The CLI reads the signing seed from its own environment, as for :func:`sign`.
+
+    :func:`view` of the result, with ``trust_registry_url`` (which the CLI requires for a
+    declaration), is the file a host serves at ``/.well-known/typed-host.json``.
+    """
+    with _input_args(input, "--input") as args:
+        return run("declare", args)
+
+
 def withdraw(input: Input) -> dict[str, Any]:
     """``typedstandards withdraw``: sign an ``attestation/withdraws/v1``. Returns ``{node, nodeId, signature}``."""
     with _input_args(input, "--input") as args:
@@ -99,9 +113,10 @@ def view(
 ) -> dict[str, Any]:
     """``typedstandards view``: build the commitment view a host serves, with the package inline.
 
-    ``signed`` is what :func:`sign` returned (or its path); each of ``attestations`` is what
-    :func:`withdraw` or :func:`attest` returned (or its path). Mappings are written to temporary
-    files, removed before this returns.
+    ``signed`` is what :func:`sign` or :func:`declare` returned (or its path); each of
+    ``attestations`` is what :func:`withdraw` or :func:`attest` returned (or its path). Mappings
+    are written to temporary files, removed before this returns. The CLI requires
+    ``trust_registry_url`` for a host's declaration (CLI 0.4.0).
     """
     if isinstance(attestations, (Mapping, str, os.PathLike)):
         raise TypeError("attestations takes a list of attestations, not one")
@@ -118,31 +133,10 @@ def view(
         return run("view", args)
 
 
-def _without_trust_registry(value: Input) -> Input:
-    """G0 D9 = A, typedstandards#136: CLI 0.2.0's verify exits 2 on a bundle's top-level
-    ``trustRegistry``, which host-core inlines in every bundle it serves under a registry. Drop that
-    one key from a bundle (a document with ``packageHash``) and change nothing else; any other
-    document, and a bundle file without the key, reach the CLI as given. A bundle that loses the
-    key reaches the CLI as a temporary file, like any mapping, also when it was given as a path.
-
-    Remove this workaround when the wrapper pins a CLI whose verify accepts the key.
-    """
-    document: Any = value
-    if not isinstance(value, Mapping):
-        if not isinstance(value, (str, os.PathLike)):
-            return value
-        try:
-            document = json.loads(Path(value).read_bytes())
-        except (OSError, ValueError):
-            return value  # the CLI reports an unreadable or malformed file
-    if isinstance(document, Mapping) and "packageHash" in document and "trustRegistry" in document:
-        return {key: item for key, item in document.items() if key != "trustRegistry"}
-    return value
-
-
 def verify(
     input: Input,
     *,
+    package: Input | None = None,
     blobs: Iterable[str | os.PathLike[str]] = (),
     full: bool = True,
 ) -> dict[str, Any]:
@@ -150,14 +144,21 @@ def verify(
 
     ``full`` (the default) passes ``--json``, so the result carries every check's fields
     (``checks``) and the lifecycle resolution (``lifecycle``) beside ``ok``, ``nodeId`` and
-    ``failures``. ``blobs`` are local files for the record's BlobRefs. A record that does not
-    verify raises :class:`~typedstandards.errors.VerificationError`, whose ``document`` is the
-    verdict. A bundle's top-level ``trustRegistry`` is dropped before the CLI sees it
-    (typedstandards#136); nothing else is changed.
+    ``failures``. ``package`` is the package, as a mapping or the path of its JSON, for a
+    commitment view that does not carry it inline (``--package``, CLI 0.3.0); the CLI refuses it
+    beside a view that carries one. ``blobs`` are local files for the record's BlobRefs. A record
+    that does not verify raises :class:`~typedstandards.errors.VerificationError`, whose
+    ``document`` is the verdict. A bundle a host serves, with its top-level ``trustRegistry``, reaches the CLI as
+    given (CLI 0.3.0 accepts the key; typedstandards#136).
     """
     if isinstance(blobs, (str, os.PathLike)):
         raise TypeError("blobs takes a list of paths, not one")
-    with _input_args(_without_trust_registry(input), "--input") as args:
+    if package is not None and not isinstance(package, (Mapping, str, os.PathLike)):
+        raise TypeError(f"package takes a mapping or a path, not {type(package).__name__}")
+    with tempfile.TemporaryDirectory(prefix="typedstandards-verify-") as directory:
+        args = ["--input", _as_file(input, directory, "input.json", "--input")]
+        if package is not None:
+            args += ["--package", _as_file(package, directory, "package.json", "package")]
         for blob in blobs:
             args += ["--blob", os.fspath(blob)]
         if full:

@@ -29,6 +29,7 @@ from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, NoReturn
 from urllib.parse import quote, urlsplit
 
+from . import _json as strict_json
 from ._badge import verify_href
 from .errors import PublishError, PublishRefusedError
 
@@ -375,14 +376,20 @@ def _no_constant(name: str) -> NoReturn:
 
 
 def _parse_host_json(content: bytes) -> Any:
-    """Parse bytes as host-core's ``parseJsonFile`` does (``json.ts:31-41``): strict UTF-8, with a
-    leading byte-order mark dropped as ``TextDecoder`` drops it, and ``JSON.parse``, which has no
-    ``NaN`` or ``Infinity``. Raises ``ValueError`` where host-core throws."""
+    """Parse bytes as host-core's ``parseJsonFile`` does (``json.ts`` in host-core 0.1.2 and
+    later): strict UTF-8, with a leading byte-order mark dropped as ``TextDecoder`` drops it, and
+    verify-core's ``parseStrictJson``, which has no ``NaN`` or ``Infinity`` and refuses a repeated
+    member name (typedstandards#145). Raises ``ValueError`` where host-core throws, with a message
+    that starts at the verb (``is not UTF-8``, ``is not I-JSON ...``) for the caller to put the
+    file's name before it."""
     try:
         text = content.decode("utf-8")
     except UnicodeDecodeError as error:
         raise ValueError("is not UTF-8") from error
-    return json.loads(text.removeprefix("\ufeff"), parse_constant=_no_constant)
+    try:
+        return strict_json.loads(text.removeprefix("\ufeff"), parse_constant=_no_constant)
+    except strict_json.RepeatedMemberNameError as error:
+        raise ValueError(error.detail) from None
 
 
 # --- the host's files, read at the head ----------------------------------------------------------
@@ -438,8 +445,9 @@ def _read_json_file(api: _Api, path: str, head: str) -> dict[str, Any]:
         _refuse(f"{path} is not on {api.host.branch}: publish writes to a host made from the host template")
     try:
         value = _parse_host_json(content)
-    except ValueError:
-        _refuse(f"{path} on {api.host.branch} is not JSON")
+    except ValueError as error:
+        detail = str(error) if str(error).startswith("is not I-JSON") else "is not JSON"
+        _refuse(f"{path} on {api.host.branch} {detail}")
     if not isinstance(value, dict):
         _refuse(f"{path} on {api.host.branch} is not a JSON object")
     return value
@@ -663,7 +671,7 @@ def _load(value: Mapping[str, Any] | str | os.PathLike[str], what: str) -> tuple
         try:
             return _parse_host_json(content), content
         except ValueError as error:
-            _refuse(f"{os.fspath(value)} {error}, as host-core reads a file (UTF-8, JSON.parse): {what}")
+            _refuse(f"{os.fspath(value)} {error}, as host-core reads a file (UTF-8, I-JSON): {what}")
     return value, None
 
 
