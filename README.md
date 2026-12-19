@@ -1,8 +1,8 @@
 # typedstandards
 
-Sign, withdraw, attest to, build views of and verify [Typed Standards](https://typedstandards.org)
-records from Python. The package drives
-[`@typedstandards/cli`](https://www.npmjs.com/package/@typedstandards/cli) 0.2.0 as a child
+Sign, declare, withdraw, attest to, build views of and verify
+[Typed Standards](https://typedstandards.org) records from Python. The package drives
+[`@typedstandards/cli`](https://www.npmjs.com/package/@typedstandards/cli) 0.4.0 as a child
 process. It holds no key, reads no signing seed, and computes none of the format's hashes: the CLI
 does all of the format's work.
 
@@ -22,7 +22,7 @@ The wrapper looks for Node in this order:
 1. `TYPEDSTANDARDS_NODE`, when set: the path (or name on `PATH`) of a Node binary;
 2. `node` on `PATH`.
 
-Only the calls that run the CLI need Node: `sign`, `withdraw`, `attest`, `view`, `verify`,
+Only the calls that run the CLI need Node: `sign`, `declare`, `withdraw`, `attest`, `view`, `verify`,
 `cli_version()`, and `show` without a precomputed result. With no Node, or one older than 20.19.0,
 each of those raises `typedstandards.NodeLocatorError`, whose message names the floor and
 `TYPEDSTANDARDS_NODE`. `pin`, `badge_cell`, `comparison_cell`, `sidecar`, `show(record, result)`,
@@ -48,7 +48,7 @@ with:
 openssl rand -base64 32
 ```
 
-Only `sign`, `withdraw` and `attest` need it; `view` and `verify` do not.
+Only `sign`, `declare`, `withdraw` and `attest` need it; `view` and `verify` do not.
 
 ## Use
 
@@ -82,19 +82,21 @@ to a temporary file the CLI reads) or the path of a JSON file.
 | Function | CLI command | Returns |
 |---|---|---|
 | `sign(input, *, output_file=None, output_url=None, content_type=None)` | `sign` | `{package, envelopeHash, signature}` |
+| `declare(input)` | `declare` | `{package, envelopeHash, signature}` |
 | `withdraw(input)` | `withdraw` | `{node, nodeId, signature}` |
 | `attest(input)` | `attest` | `{node, nodeId, signature}` |
 | `view(signed, *, visibility, attestations=(), trust_registry_url=None, package_url=None, title=None)` | `view` | the commitment view, package inline |
-| `verify(input, *, blobs=(), full=True)` | `verify` (`--json` when `full`) | `{ok, nodeId, failures, checks, lifecycle}` |
+| `verify(input, *, package=None, blobs=(), full=True)` | `verify` (`--json` when `full`) | `{ok, nodeId, failures, checks, lifecycle}` |
 
 The temporary files are removed before the function returns, whether the CLI succeeded or not. No
-input reaches the CLI through a pipe, where CLI 0.2.0 fails on a document larger than a pipe buffer
-holds. The CLI's
+input reaches the CLI through a pipe, where the CLI (0.2.0 to 0.4.0) fails on a document larger
+than a pipe buffer holds
+([typedstandards#138](https://github.com/npstorey/typedstandards/issues/138)). The CLI's
 [README](https://github.com/npstorey/typedstandards/tree/main/packages/cli#readme) describes each
 command's inputs. What the CLI prints on stderr when it succeeds (attention readings, such as an
 offline `registry_unavailable`) is logged at INFO on the `typedstandards` logger.
 
-`typedstandards.CLI_VERSION` is the version of the vendored CLI (`"0.2.0"`), and
+`typedstandards.CLI_VERSION` is the version of the vendored CLI (`"0.4.0"`), and
 `typedstandards.cli_version()` asks the vendored CLI for it.
 
 ### Errors
@@ -109,14 +111,62 @@ A non-zero exit raises a subclass of `typedstandards.CliError`, which carries `e
 | 3 | `SeedError` | the seed's variable is missing or malformed |
 | 4 | `InternalError` | an internal error in the CLI |
 
-### Verifying a served bundle
+### Verifying what a host serves
 
-`@typedstandards/host-core` inlines a top-level `trustRegistry` in every bundle it serves under a
-registry, and CLI 0.2.0's `verify` refuses that key
-([typedstandards#136](https://github.com/npstorey/typedstandards/issues/136)). Until the wrapper
-pins a CLI that accepts it, `verify` drops a bundle's top-level `trustRegistry` before the CLI
-sees the bundle, and changes nothing else. A test pins that the CLI receives the same document
-minus that one key.
+`verify` takes what `view` printed, or the commitment view a host serves, as served: a
+`@typedstandards/host-core` bundle with its top-level `trustRegistry`, or a view with its RFC 3161
+token (`rfc3161Timestamp`), transparency-log entry id and inclusion proof. The CLI checks the token
+(check #7) and the inclusion proof (check #8) offline. It does not fetch the log's copy of the
+entry: it says so on stderr, which the wrapper logs, and `checks.rekorVerified` is `None`. For a
+view that does not carry its package inline, pass the package as `package=` (a mapping or a
+path).
+
+```python
+result = ts.verify("typed-host.json")  # a served file, as served
+result = ts.verify(view_without_package, package="package.json")
+```
+
+Wrappers 0.1.0 to 0.2.1 removed a bundle's `trustRegistry` before the CLI saw it, since CLI 0.2.0
+refused the key ([typedstandards#136](https://github.com/npstorey/typedstandards/issues/136)).
+CLI 0.3.0 accepts it, and the wrapper now passes every input as given.
+
+### A host's declaration
+
+A host states its own identity with a signed `content/host/v1` declaration and serves its view at
+`/.well-known/typed-host.json` (spec §8.15; the CLI's README, "A host's declaration"). `declare`
+signs it from `hostIdentifier`, `signer` and the declaration's optional fields; the CLI refuses any
+other key. The view of a declaration must name the host's trust registry: without
+`trust_registry_url`, `view` raises `UsageError`.
+
+```python
+declaration = ts.declare(
+    {
+        "hostIdentifier": "https://records.example.org",
+        "displayName": "Example Records",
+        "listIn": ["https://typedstandards.org"],
+        "recordsList": "https://records.example.org/records.json",
+        "signer": {"bindingTier": "organization", "identifier": "<the identifier your registry binds the key to>"},
+        "signingKeyId": "<the key's kid in your registry>",
+    }
+)
+served = ts.view(
+    declaration,
+    visibility="public",
+    trust_registry_url="https://records.example.org/.well-known/typed-publisher.json",
+)
+ts.verify(served)
+```
+
+A withdrawal of a declaration is `withdraw`'s, signed under the declaration's own key with its
+`signer`, and carried with `view(..., attestations=[withdrawal])`.
+
+### JSON the wrapper reads itself
+
+A record's JSON is I-JSON (RFC 7493; spec §8.2): no member name repeats within an object. The
+CLI refuses a text that repeats one (`UsageError`). The wrapper's own reads refuse it as well:
+`show` and `sidecar` given a path raise `ValueError`, and `publish` raises `PublishRefusedError`
+for a host file or a signed path. Each names the repeated member and the JSON Pointer of its
+object.
 
 ## Notebook helpers
 
@@ -184,7 +234,9 @@ ts.show(bundle)  # in Jupyter; ts.show(bundle, marimo=True) in Marimo
   `view` or `sign` printed) with its `verify --json` result: the type, the role, the signer,
   the hash, `createdAt`, the `vcsRef` (marked as asserted and not fetched), the status with its
   reason or successor, one line per check, and a sentence saying that verification does not say
-  the analysis is correct. Without `result` it runs `verify`. In Jupyter it returns an object
+  the analysis is correct. Each check reads as the CLI reads it: for example #7 `verified` or
+  the token's reason, #8 `included` or the proof's reason, #17 the system prompt's status.
+  Without `result` it runs `verify`. In Jupyter it returns an object
   with `_repr_html_`; with `marimo=True`, `mo.Html`. The role is a signed assertion the signer
   made, read from the package's `extensions` at `role_path` (by default `extensions["role"]`, a
   string or a list of strings); `show` labels it as the signer's and checks nothing about it.
@@ -299,7 +351,7 @@ Each raises `typedstandards.PublishRefusedError` before any write request:
   the host's build, and with it every later deploy;
 - a listed name with another record and no `revises=`, or a `revises=` whose fields do not match;
 - anything host-core's build would refuse once the commit lands: a signed file it cannot read as
-  UTF-8 JSON; a signature without its `signature` and `publicKey`, or with a `kid` other than the
+  UTF-8 I-JSON; a signature without its `signature` and `publicKey`, or with a `kid` other than the
   signer; an empty `createdAt`; under a registry, a signer, display name or key other than the
   host's first record's; with `registry: null`, a signer that is not a pseudonymous `did:key`; a
   path another entry already names; a `host.json` that fails host-core's manifest rule; and a host
