@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent.parent
 
 
 def test_cli_version_is_the_pin() -> None:
-    assert typedstandards.CLI_VERSION == "0.2.0"
+    assert typedstandards.CLI_VERSION == "0.4.0"
 
 
 def test_vendored_cli_prints_cli_version() -> None:

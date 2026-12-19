@@ -30,7 +30,7 @@ def main() -> int:
     print(f"typedstandards {typedstandards.__version__} imported from {package}")
     assert package.parent == site, f"imported from {package}, not this environment's site-packages {site}"
 
-    assert typedstandards.CLI_VERSION == "0.2.0", typedstandards.CLI_VERSION
+    assert typedstandards.CLI_VERSION == "0.4.0", typedstandards.CLI_VERSION
     printed = typedstandards.cli_version()
     print(f"CLI_VERSION {typedstandards.CLI_VERSION}; the vendored CLI's --version prints {printed}")
     assert printed == typedstandards.CLI_VERSION
