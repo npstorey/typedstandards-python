@@ -150,7 +150,7 @@ def _status(lifecycle: Mapping[str, Any]) -> str:
     return _code(status)
 
 
-def _check_rows(checks: Mapping[str, Any], package: Mapping[str, Any]) -> list[str]:
+def _check_rows(checks: Mapping[str, Any], package: Mapping[str, Any], record_entry_id: str | None) -> list[str]:
     rows: list[tuple[str, str]] = []
 
     def add(name: str, reading: str) -> None:
@@ -186,19 +186,36 @@ def _check_rows(checks: Mapping[str, Any], package: Mapping[str, Any]) -> list[s
     if "signingKeyIdConsistency" in checks:
         add("#6 Signing key id", _code(status_of("signingKeyIdConsistency")))
     if "hasTimestamp" in checks:
-        rfc3161 = checks.get("rfc3161")
+        # Check #7 as the CLI reads it (readings.js): verified, else the token's reason.
+        stamp = checks.get("rfc3161") if isinstance(checks.get("rfc3161"), Mapping) else {}
         if not checks["hasTimestamp"]:
             add("#7 Timestamp", _note("no RFC 3161 token carried"))
+        elif stamp.get("verified") is True:
+            tsa = stamp.get("tsa")
+            add("#7 Timestamp", _code("verified") + (f" {_note('(TSA ' + _e(tsa) + ')')}" if tsa else ""))
         else:
-            add("#7 Timestamp", _code(_get(rfc3161, "status") or "token carried"))
-    if "hasRekor" in checks:
-        if not checks["hasRekor"]:
-            add("#8 Transparency log", _note("no log entry carried"))
+            add("#7 Timestamp", _code(stamp.get("reason") or "not_evaluated"))
+    if "hasRekor" in checks or "rekorInclusion" in checks:
+        # Check #8 as the CLI reads it (readings.js): an inclusion proof and checkpoint that
+        # verify offline read included; else hash parity matched; else the proof's reason.
+        inclusion = checks.get("rekorInclusion") if isinstance(checks.get("rekorInclusion"), Mapping) else None
+        entry = record_entry_id
+        if inclusion and inclusion.get("inclusionVerified") is True and inclusion.get("checkpointVerified") is True:
+            reading = _code("included")
+            if inclusion.get("origin"):
+                reading += f" {_note('(log ' + _e(inclusion['origin']) + ')')}"
+        elif inclusion or checks.get("hasRekor") or entry:
+            if checks.get("rekorVerified") is True:
+                reading = _code("matched")
+            elif inclusion:
+                reading = _code(inclusion.get("reason") or "not_verified")
+            else:
+                reading = _code("not_carried")
         else:
-            add(
-                "#8 Transparency log",
-                _code({True: "verified", False: "not verified"}.get(checks.get("rekorVerified"), "entry carried")),
-            )
+            reading = _note("no log entry carried")
+        if entry and checks.get("rekorVerified") is None:
+            reading += f" {_note('(the log’s copy of entry ' + _code(entry) + ' is not checked offline)')}"
+        add("#8 Transparency log", reading)
     if "blobRefs" in checks:
         refs = checks["blobRefs"] if isinstance(checks["blobRefs"], list) else []
         if not refs:
@@ -231,11 +248,14 @@ def _check_rows(checks: Mapping[str, Any], package: Mapping[str, Any]) -> list[s
         )
     if "contentProfile" in checks:
         add("#16 Content profile", _code(status_of("contentProfile")))
+    if isinstance(checks.get("systemPrompt"), Mapping):
+        form = _get(checks, "systemPrompt", "form")
+        add("#17 System prompt", _code(status_of("systemPrompt")) + (f", {_code(form)}" if form else ""))
 
     known = {
         "envelopeIntegrity", "signatureValid", "contentCanonicalization", "contentHash", "keyTrust",
         "signingKeyIdConsistency", "hasTimestamp", "hasRekor", "blobRefs", "lifecycle", "typeResolution",
-        "signerIdentity", "captureMethodVocab", "contentProfile",
+        "signerIdentity", "captureMethodVocab", "contentProfile", "systemPrompt", "rekorInclusion",
     }  # fmt: skip
     for key in sorted(k for k in checks if k not in known and k not in _STRUCTURAL):
         value = checks[key]
@@ -330,7 +350,8 @@ def render(
     title = record.get("subjectTitle")
     heading = "Typed Standards record" + (f": {_e(title)}" if isinstance(title, str) and title else "")
     table = "".join(f'<tr><th style="{_TH}">{name}</th><td style="{_TD}">{cell}</td></tr>' for name, cell in rows)
-    checks_html = "".join(_check_rows(checks, package))
+    entry_id = record.get("rekorEntryId") if isinstance(record.get("rekorEntryId"), str) else None
+    checks_html = "".join(_check_rows(checks, package, entry_id))
     return (
         '<div class="typedstandards-show" style="font-family: system-ui, sans-serif; line-height: 1.4;">'
         f'<p style="margin: 0 0 0.25em 0;"><strong>{heading}</strong></p>'
