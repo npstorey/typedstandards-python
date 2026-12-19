@@ -49,7 +49,7 @@ def seed(monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 #: The CLI flags whose value is an input document's path (or ``-`` for standard input).
-INPUT_FLAGS = frozenset({"--input", "--signed", "--attestation"})
+INPUT_FLAGS = frozenset({"--input", "--signed", "--attestation", "--package"})
 
 
 def _input_files(args: list[str]) -> dict[str, bytes]:
