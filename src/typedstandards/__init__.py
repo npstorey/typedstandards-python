@@ -10,7 +10,7 @@ from __future__ import annotations
 from ._badge import badge_cell
 from ._cli import cli_entry
 from ._cli import run as _run
-from ._commands import attest, sign, verify, view, withdraw
+from ._commands import attest, declare, sign, verify, view, withdraw
 from ._comparison import comparison_cell
 from ._node import NODE_FLOOR, NODE_OVERRIDE, locate_node
 from ._publish import TOKEN_VARIABLE, GitHubPagesHost, publish, publish_attestation
@@ -63,6 +63,7 @@ __all__ = [
     "cli_entry",
     "cli_version",
     "comparison_cell",
+    "declare",
     "locate_node",
     "pin",
     "publish",

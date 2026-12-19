@@ -1,4 +1,4 @@
-"""The five pass-through commands: ``sign``, ``withdraw``, ``attest``, ``view``, ``verify``.
+"""The six pass-through commands: ``sign``, ``declare``, ``withdraw``, ``attest``, ``view``, ``verify``.
 
 Each takes the CLI's inputs as Python values and returns the CLI's stdout parsed as JSON.
 An input given as a mapping is written as JSON to a temporary file, whose path the CLI reads and
@@ -76,6 +76,19 @@ def sign(
         return run("sign", args)
 
 
+def declare(input: Input) -> dict[str, Any]:
+    """``typedstandards declare`` (CLI 0.4.0): sign a host's declaration, a ``content/host/v1``
+    record (hub ADR-0040; spec §8.15), from ``hostIdentifier``, ``signer`` and the declaration's
+    optional fields. Returns ``{package, envelopeHash, signature}``, the shape :func:`sign`
+    returns. The CLI reads the signing seed from its own environment, as for :func:`sign`.
+
+    :func:`view` of the result, with ``trust_registry_url`` (which the CLI requires for a
+    declaration), is the file a host serves at ``/.well-known/typed-host.json``.
+    """
+    with _input_args(input, "--input") as args:
+        return run("declare", args)
+
+
 def withdraw(input: Input) -> dict[str, Any]:
     """``typedstandards withdraw``: sign an ``attestation/withdraws/v1``. Returns ``{node, nodeId, signature}``."""
     with _input_args(input, "--input") as args:
@@ -100,9 +113,10 @@ def view(
 ) -> dict[str, Any]:
     """``typedstandards view``: build the commitment view a host serves, with the package inline.
 
-    ``signed`` is what :func:`sign` returned (or its path); each of ``attestations`` is what
-    :func:`withdraw` or :func:`attest` returned (or its path). Mappings are written to temporary
-    files, removed before this returns.
+    ``signed`` is what :func:`sign` or :func:`declare` returned (or its path); each of
+    ``attestations`` is what :func:`withdraw` or :func:`attest` returned (or its path). Mappings
+    are written to temporary files, removed before this returns. The CLI requires
+    ``trust_registry_url`` for a host's declaration (CLI 0.4.0).
     """
     if isinstance(attestations, (Mapping, str, os.PathLike)):
         raise TypeError("attestations takes a list of attestations, not one")
