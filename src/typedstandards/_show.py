@@ -29,6 +29,8 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from . import _json as strict_json
+
 #: The one sentence spec §9.3 asks a verifier's display to carry, in this display's words.
 NOT_CORRECTNESS = (
     "This shows that the record is intact and which key signed it; it does not say the analysis is correct."
@@ -116,7 +118,10 @@ def _get(mapping: Any, *path: str) -> Any:
 def _load(value: Mapping[str, Any] | str | os.PathLike[str]) -> Mapping[str, Any]:
     if isinstance(value, Mapping):
         return value
-    loaded = json.loads(Path(value).read_bytes())
+    try:
+        loaded = strict_json.loads(Path(value).read_bytes())
+    except strict_json.RepeatedMemberNameError as error:
+        raise ValueError(f"{os.fspath(value)} {error.detail}") from None
     if not isinstance(loaded, Mapping):
         raise ValueError(f"{os.fspath(value)} is not a JSON object")
     return loaded

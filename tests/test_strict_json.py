@@ -71,7 +71,7 @@ def test_the_first_repeat_in_the_text_is_named() -> None:
 def test_the_same_member_and_pointer_as_the_cli(seed: str, tmp_path: Path) -> None:
     signed = typedstandards.sign(self_certifying_input())
     text = json.dumps(signed)
-    text = text.replace('"package": {', '"package": {"summary": "an earlier value", ', 1)
+    text = text.replace('"package": {', '"package": {"metadata": {}, ', 1)
     path = tmp_path / "repeated.json"
     path.write_text(text, encoding="utf-8")
     with pytest.raises(typedstandards.UsageError) as cli:
@@ -80,7 +80,7 @@ def test_the_same_member_and_pointer_as_the_cli(seed: str, tmp_path: Path) -> No
         strict().loads(text)
     match = re.search(r'the member name "(.*?)" is repeated in the object at JSON Pointer "(.*?)"', cli.value.stderr)
     assert match is not None, cli.value.stderr
-    assert (ours.value.member_name, ours.value.pointer) == match.groups() == ("summary", "/package")
+    assert (ours.value.member_name, ours.value.pointer) == match.groups() == ("metadata", "/package")
 
 
 def repeated_file(path: Path, source: Path) -> Path:

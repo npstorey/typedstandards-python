@@ -16,11 +16,12 @@ name is the sidecar's name minus ``.record.yaml``.
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+from . import _json as strict_json
 
 #: Spec §8.8.1's fields, in its table's order (``evidenceProtocolVersion`` is the dual-era key).
 COMMITMENT_VIEW_FIELDS = (
@@ -91,7 +92,10 @@ def sidecar(
     import yaml
 
     if not isinstance(view, Mapping):
-        view = json.loads(Path(view).read_bytes())
+        try:
+            view = strict_json.loads(Path(view).read_bytes())
+        except strict_json.RepeatedMemberNameError as error:
+            raise ValueError(f"{os.fspath(view)} {error.detail}") from None
     fields = commitment_fields(view)  # type: ignore[arg-type]
     text = yaml.safe_dump(fields, sort_keys=False, allow_unicode=True, default_flow_style=False, width=1 << 20)
     if yaml.safe_load(text) != fields:  # pragma: no cover - a defect in the dump, never the input
