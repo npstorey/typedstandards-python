@@ -1,4 +1,4 @@
-"""A bundle a host serves reaches the CLI as given (typedstandards#136, closed by CLI 0.3.0).
+"""A bundle a host serves reaches the CLI as given (typedstandards#136, fixed in CLI 0.3.0).
 
 CLI 0.2.0's verify exited 2 on the top-level ``trustRegistry`` that host-core inlines in every
 bundle it serves under a registry, and wrappers 0.1.0 to 0.2.1 dropped that key first (G0 D9 = A).
