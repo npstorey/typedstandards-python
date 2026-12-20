@@ -20,8 +20,27 @@ import sys
 import sysconfig
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import typedstandards
+
+
+def smoke_record() -> dict[str, Any]:
+    """The record the smoke check signs, verifies and hands to the helpers."""
+    return {
+        "type": "content/analysis/v1",
+        "producerProfile": "scripted-recomputation/typedstandards-python-smoke",
+        "captureMethod": "script-run",
+        "prompt": "Smoke-check the installed wheel.",
+        "promptVisibility": "full_text",
+        "queries": [],
+        "dataSources": [],
+        "cost": {"model": "none"},
+        "skillMetadata": {},
+        "trace": {},
+        "output": "The wheel signs and verifies.",
+        "signer": {"bindingTier": "pseudonymous", "displayName": "typedstandards-python smoke check"},
+    }
 
 
 def main() -> int:
@@ -46,20 +65,7 @@ def main() -> int:
     print(f"{len(vendored)} vendored packages, each with its licence file")
     print(f"node: {typedstandards.locate_node()}")
 
-    record = {
-        "type": "content/analysis/v1",
-        "producerProfile": "scripted-recomputation/typedstandards-python-smoke",
-        "captureMethod": "script-run",
-        "prompt": "Smoke-check the installed wheel.",
-        "promptVisibility": "full_text",
-        "queries": [],
-        "dataSources": [],
-        "cost": {"model": "none"},
-        "skillMetadata": {},
-        "trace": {},
-        "output": "The wheel signs and verifies.",
-        "signer": {"bindingTier": "pseudonymous", "displayName": "typedstandards-python smoke check"},
-    }
+    record = smoke_record()
     signed = typedstandards.sign(record)
     bundle = typedstandards.view(signed, visibility="public", title="Smoke check")
     result = typedstandards.verify(bundle)
