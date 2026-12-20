@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import os
+import subprocess
 from collections.abc import Iterator, MutableMapping
 from pathlib import Path
 from typing import Any
@@ -227,12 +228,16 @@ def test_no_module_but_pin_computes_a_digest_at_run_time(
         pytest.fail(f"a module other than pin computed a digest: {others}")
 
 
+#: The CLI commands _drive_every_command runs: every command the wrapper has, signing or not.
+DRIVEN = frozenset({"sign", "declare", "withdraw", "attest", "view", "verify", "--version"})
+
+
 def test_every_child_inherits_the_environment(seed: str, spawned: list[dict[str, Any]]) -> None:
     before = dict(os.environ)
     _drive_every_command()
     entry = str(typedstandards.cli_entry())
     commands = {call["args"][2] for call in spawned if len(call["args"]) > 2 and call["args"][1] == entry}
-    assert commands == {"sign", "withdraw", "attest", "view", "verify", "--version"}
+    assert commands == DRIVEN
     # Failures name keys and argv only: a failing assertion's repr would otherwise print the
     # environment, which in a developer's shell or a CI runner can hold real secrets.
     for call in spawned:
@@ -293,9 +298,23 @@ class RecordingEnviron(MutableMapping[str, str]):
 
 
 def test_wrapper_never_reads_the_seed_variable(seed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The commands run are recorded by argv alone: the spawned fixture reads the whole environment.
+    commands = set()
+    entry = str(typedstandards.cli_entry())
+    real_popen = subprocess.Popen
+
+    class CommandRecorder(real_popen):  # type: ignore[misc, valid-type]
+        def __init__(self, args: Any, *rest: Any, **kwargs: Any) -> None:
+            argv = [str(a) for a in args]
+            if len(argv) > 2 and argv[1] == entry:
+                commands.add(argv[2])
+            super().__init__(args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", CommandRecorder)
     recorder = RecordingEnviron(os.environ)
     monkeypatch.setattr(os, "environ", recorder)
     _drive_every_command()
+    assert commands == DRIVEN
     if SEED_VARIABLE in recorder.keys_read:
         pytest.fail(f"the wrapper read {SEED_VARIABLE}")
     if recorder.read_all:
