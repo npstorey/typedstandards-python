@@ -21,6 +21,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from support import synthetic_notebook
+
+import typedstandards as ts
 
 ROOT = Path(__file__).parent.parent
 README = ROOT / "README.md"
@@ -108,3 +111,14 @@ EXAMPLES = {
 @pytest.mark.parametrize("name", list(EXAMPLES))
 def test_the_example_input_has_item_7s_shape(name: str) -> None:
     assert item_7_problems(EXAMPLES[name]()) == []
+
+
+def test_the_readme_quick_start_signs_and_verifies(seed: str, tmp_path: Path) -> None:
+    """The quick-start, as written, runs: the CLI signs its input over a notebook and the view
+    verifies."""
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(synthetic_notebook(), encoding="utf-8")
+    signed = ts.sign(readme_quick_start_input(), output_file=notebook)
+    assert signed["package"]["queries"] == readme_quick_start_input()["queries"]
+    assert signed["package"]["trace"] == {"resourceSpans": []}
+    assert ts.verify(ts.view(signed, visibility="public", title="Example analysis"))["ok"] is True
