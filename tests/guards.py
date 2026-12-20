@@ -68,20 +68,63 @@ def _call_name(node: ast.Call) -> str | None:
     return None
 
 
+def folded_string(node: ast.AST) -> str | None:
+    """The string a constant expression of string literals evaluates to, or None when it is not
+    one: a literal; ``a + b``; ``sep.join([...])`` or ``sep.join((...))`` over literals; and an
+    f-string whose every part is a literal (a replacement field folds when it has no format
+    spec and no ``!r`` or ``!a`` conversion). Nested forms fold too."""
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = folded_string(node.left), folded_string(node.right)
+        return left + right if left is not None and right is not None else None
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for value in node.values:
+            if isinstance(value, ast.FormattedValue):
+                if value.format_spec is not None or value.conversion not in (-1, ord("s")):
+                    return None
+                value = value.value
+            part = folded_string(value)
+            if part is None:
+                return None
+            parts.append(part)
+        return "".join(parts)
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "join"
+        and len(node.args) == 1
+        and not node.keywords
+        and isinstance(node.args[0], (ast.List, ast.Tuple))
+    ):
+        separator = folded_string(node.func.value)
+        items = [folded_string(item) for item in node.args[0].elts]
+        if separator is None or any(item is None for item in items):
+            return None
+        return separator.join(item for item in items if item is not None)
+    return None
+
+
 def seed_references(root: Path) -> list[str]:
-    """Every line of every module that names the seed variable: code, string or comment."""
+    """Every line of every module that names the seed variable: code, string or comment, or an
+    expression of string literals that builds the name (``+``, ``join``, an f-string)."""
     found = []
     for path in python_files(root):
+        where = path.relative_to(root)
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if SEED_VARIABLE in line:
-                found.append(f"{path.relative_to(root)}:{number}: names {SEED_VARIABLE}")
+                found.append(f"{where}:{number}: names {SEED_VARIABLE}")
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
-            # A name split across string literals that join at compile time is still one constant.
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and SEED_VARIABLE in node.value:
-                entry = f"{path.relative_to(root)}:{node.lineno}: a string holds {SEED_VARIABLE}"
-                if not any(f.startswith(f"{path.relative_to(root)}:{node.lineno}:") for f in found):
-                    found.append(entry)
+            # A name split across string literals that join at compile time is still one constant,
+            # and one built from literals at run time is still the name.
+            value = folded_string(node)
+            if value is not None and SEED_VARIABLE in value:
+                how = "a string holds" if isinstance(node, ast.Constant) else "an expression of literals builds"
+                line = getattr(node, "lineno", 0)
+                if not any(f.startswith(f"{where}:{line}:") for f in found):
+                    found.append(f"{where}:{line}: {how} {SEED_VARIABLE}")
     return found
 
 

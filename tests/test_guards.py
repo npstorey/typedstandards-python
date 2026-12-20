@@ -9,13 +9,14 @@ that can no longer fail is itself a failure.
 
 from __future__ import annotations
 
+import ast
 import os
 from collections.abc import Iterator, MutableMapping
 from pathlib import Path
 from typing import Any
 
 import pytest
-from guards import env_overrides, hash_imports, seed_references
+from guards import env_overrides, folded_string, hash_imports, seed_references
 from support import SEED_VARIABLE, self_certifying_input
 
 import typedstandards
@@ -104,6 +105,26 @@ def test_seed_scanner_fails_on_offenders(offenders: Path) -> None:
         "empty_join_seed.py",
         "fstring_seed.py",
     }
+
+
+@pytest.mark.parametrize(
+    ("source", "value"),
+    [
+        ("'a' 'b'", "ab"),
+        ("('a' + 'b') + f\"{'c'}d{'e'!s}\"", "abcde"),
+        ("'-'.join(['a', 'b' + 'c'])", "a-bc"),
+        ("('' + '_').join(('a', f'{\"b\"}'))", "a_b"),
+        ("name + 'a'", None),
+        ("f'{name}a'", None),
+        ("f\"{'a'!r}\"", None),
+        ("f\"{'a':>3}\"", None),
+        ("'_'.join(parts)", None),
+        ("'_'.join(['a', name])", None),
+        ("'a' * 2", None),
+    ],
+)
+def test_the_seed_scanner_folds_only_expressions_of_literals(source: str, value: str | None) -> None:
+    assert folded_string(ast.parse(source, mode="eval").body) == value
 
 
 def test_env_scanner_fails_on_offenders(offenders: Path) -> None:
