@@ -59,6 +59,11 @@ OFFENDERS = {
     "reads_seed.py": "import os\nseed = os.environ.get('TYPEDSTANDARDS_SIGNING_SEED_B64')\n",
     "joined_seed.py": "import os\nseed = os.environ['TYPEDSTANDARDS_SIGNING_' 'SEED_B64']\n",
     "comment_seed.py": "# the CLI reads TYPEDSTANDARDS_SIGNING_SEED_B64\n",
+    # The name built at run time from literals: no line and no one constant holds it.
+    "plus_seed.py": "import os\nseed = os.environ.get('TYPEDSTANDARDS_SIGNING_' + 'SEED_B64')\n",
+    "join_seed.py": "import os\nseed = os.environ['_'.join(['TYPEDSTANDARDS', 'SIGNING', 'SEED', 'B64'])]\n",
+    "empty_join_seed.py": "import os\nseed = os.environ[''.join(('TYPEDSTANDARDS_SIGNING_', 'SEED_B64'))]\n",
+    "fstring_seed.py": "import os\nseed = os.environ[f\"TYPEDSTANDARDS_SIGNING_{'SEED'}_B64\"]\n",
     "env_kw.py": "import subprocess\nsubprocess.run(['node'], env={'A': 'b'})\n",
     "env_star.py": "import subprocess\nsubprocess.run(['node'], **{'env': {}})\n",
     "env_set.py": "import os\nos.environ['X'] = 'y'\n",
@@ -90,7 +95,15 @@ def _files(found: list[str]) -> set[str]:
 
 
 def test_seed_scanner_fails_on_offenders(offenders: Path) -> None:
-    assert _files(seed_references(offenders)) == {"reads_seed.py", "joined_seed.py", "comment_seed.py"}
+    assert _files(seed_references(offenders)) == {
+        "reads_seed.py",
+        "joined_seed.py",
+        "comment_seed.py",
+        "plus_seed.py",
+        "join_seed.py",
+        "empty_join_seed.py",
+        "fstring_seed.py",
+    }
 
 
 def test_env_scanner_fails_on_offenders(offenders: Path) -> None:
