@@ -145,3 +145,18 @@ def analysis_input(**extra: Any) -> dict[str, Any]:
     }
     value.update(extra)
     return value
+
+
+HOST = "https://records.example.org"
+
+
+def declaration_input() -> dict[str, Any]:
+    """A host's declaration for ``declare``: the CLI README's host.json, with a signer whose
+    identifier the CLI fills from the seed."""
+    return {
+        "hostIdentifier": HOST,
+        "displayName": "Example Records",
+        "listIn": ["https://typedstandards.org"],
+        "recordsList": f"{HOST}/records.json",
+        "signer": {"bindingTier": "pseudonymous", "displayName": "Example Records"},
+    }

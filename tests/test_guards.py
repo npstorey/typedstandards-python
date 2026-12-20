@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 from guards import env_overrides, folded_string, hash_imports, seed_references
-from support import SEED_VARIABLE, self_certifying_input
+from support import SEED_VARIABLE, declaration_input, self_certifying_input
 
 import typedstandards
 
@@ -158,6 +158,7 @@ def test_hash_scanner_fails_on_offenders_and_allows_only_pin(offenders: Path) ->
 
 def _drive_every_command() -> None:
     signed = typedstandards.sign(self_certifying_input())
+    typedstandards.declare(declaration_input())
     withdrawal = typedstandards.withdraw(
         {"targetNodeId": signed["envelopeHash"], "reason": "a test withdrawal", "signer": signed["package"]["signer"]}
     )
@@ -183,7 +184,7 @@ DIGEST_CONSTRUCTORS = (
 def test_no_module_but_pin_computes_a_digest_at_run_time(
     seed: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """While the five commands and every helper run, record each hashlib constructor call by the
+    """While every command and every helper run, record each hashlib constructor call by the
     module of the frame that made it. Only typedstandards.pin may appear; third-party libraries
     (httpx, yaml) hashing internally are not typedstandards frames and are not counted."""
     import hashlib

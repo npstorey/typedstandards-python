@@ -13,23 +13,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from support import SEED_VARIABLE
+from support import HOST, SEED_VARIABLE, declaration_input
 
 import typedstandards
 
-HOST = "https://records.example.org"
 REGISTRY_URL = f"{HOST}/.well-known/typed-publisher.json"
-
-
-def declaration_input() -> dict[str, Any]:
-    """The CLI README's host.json, with a signer whose identifier the CLI fills from the seed."""
-    return {
-        "hostIdentifier": HOST,
-        "displayName": "Example Records",
-        "listIn": ["https://typedstandards.org"],
-        "recordsList": f"{HOST}/records.json",
-        "signer": {"bindingTier": "pseudonymous", "displayName": "Example Records"},
-    }
 
 
 def cli_calls(spawned: list[dict[str, Any]], command: str) -> list[dict[str, Any]]:
