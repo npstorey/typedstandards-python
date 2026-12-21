@@ -15,13 +15,49 @@ no seed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import sysconfig
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import typedstandards
+
+
+def script_run() -> dict[str, Any]:
+    """The record's queries[] entry (spec §8.7.5 item 7): this program's run, naming it in
+    ``tool`` and pinning the script it ran by SHA-256. The script reads no other input. The digest
+    is a signed assertion about the script's bytes, as ``pin``'s is about a fetched body; the CLI
+    computes every hash of the format."""
+    script = Path(__file__)
+    return {
+        "tool": "scripts/smoke_wheel.py",
+        "operationType": "script-run",
+        "arguments": {
+            "command": "python scripts/smoke_wheel.py",
+            "scriptSha256": hashlib.sha256(script.read_bytes()).hexdigest(),
+        },
+    }
+
+
+def smoke_record() -> dict[str, Any]:
+    """The record the smoke check signs, verifies and hands to the helpers."""
+    return {
+        "type": "content/analysis/v1",
+        "producerProfile": "scripted-recomputation/typedstandards-python-smoke",
+        "captureMethod": "script-run",
+        "prompt": "Smoke-check the installed wheel.",
+        "promptVisibility": "full_text",
+        "queries": [script_run()],
+        "dataSources": [],
+        "cost": {"model": "none"},
+        "skillMetadata": {},
+        "trace": {"resourceSpans": []},
+        "output": "The wheel signs and verifies.",
+        "signer": {"bindingTier": "pseudonymous", "displayName": "typedstandards-python smoke check"},
+    }
 
 
 def main() -> int:
@@ -46,20 +82,7 @@ def main() -> int:
     print(f"{len(vendored)} vendored packages, each with its licence file")
     print(f"node: {typedstandards.locate_node()}")
 
-    record = {
-        "type": "content/analysis/v1",
-        "producerProfile": "scripted-recomputation/typedstandards-python-smoke",
-        "captureMethod": "script-run",
-        "prompt": "Smoke-check the installed wheel.",
-        "promptVisibility": "full_text",
-        "queries": [],
-        "dataSources": [],
-        "cost": {"model": "none"},
-        "skillMetadata": {},
-        "trace": {},
-        "output": "The wheel signs and verifies.",
-        "signer": {"bindingTier": "pseudonymous", "displayName": "typedstandards-python smoke check"},
-    }
+    record = smoke_record()
     signed = typedstandards.sign(record)
     bundle = typedstandards.view(signed, visibility="public", title="Smoke check")
     result = typedstandards.verify(bundle)
@@ -97,7 +120,7 @@ def helpers(record: dict) -> None:
             notebook, {"rows": 2}, recompute="recompute()", captured_at="2026-10-03T00:00:00Z"
         )
         inline = {k: v for k, v in record.items() if k != "output"}
-        signed = typedstandards.sign({**inline, "queries": [entry]}, output_file=notebook)
+        signed = typedstandards.sign({**inline, "queries": [*inline["queries"], entry]}, output_file=notebook)
         bundle = typedstandards.view(signed, visibility="public")
         result = typedstandards.verify(bundle)
         assert result["ok"] is True

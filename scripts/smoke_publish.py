@@ -20,6 +20,7 @@ copy the sprint's live checks use.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -46,6 +47,22 @@ def notebook_text(when: str) -> str:
     return json.dumps(document, indent=1, sort_keys=True) + "\n"
 
 
+def script_run() -> dict[str, Any]:
+    """The record's queries[] entry (spec §8.7.5 item 7): this program's run, naming it in
+    ``tool`` and pinning the script it ran by SHA-256. The script reads no other input. The digest
+    is a signed assertion about the script's bytes, as ``pin``'s is about a fetched body; the CLI
+    computes every hash of the format."""
+    script = Path(__file__)
+    return {
+        "tool": "scripts/smoke_publish.py",
+        "operationType": "script-run",
+        "arguments": {
+            "command": "python scripts/smoke_publish.py",
+            "scriptSha256": hashlib.sha256(script.read_bytes()).hexdigest(),
+        },
+    }
+
+
 def record() -> dict[str, Any]:
     return {
         "type": "content/analysis/v1",
@@ -53,11 +70,11 @@ def record() -> dict[str, Any]:
         "captureMethod": "script-run",
         "prompt": "Sign and publish one record from the installed wheel.",
         "promptVisibility": "full_text",
-        "queries": [],
+        "queries": [script_run()],
         "dataSources": [],
         "cost": {"model": "none"},
         "skillMetadata": {},
-        "trace": {},
+        "trace": {"resourceSpans": []},
         "signer": {"bindingTier": "pseudonymous", "displayName": "typedstandards-python publish check"},
     }
 

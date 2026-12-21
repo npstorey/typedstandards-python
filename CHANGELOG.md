@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- `scripts/publish.sh` names the PyPI token's env file by an absolute path,
+  `"$HOME/.config/typedstandards/pypi.env"`, in its header, in the live command the dry run prints
+  and in both error texts, so the printed command works pasted from any directory. It gave a
+  relative name, which failed when the command ran from the checkout.
+- The README's quick-start and the records `scripts/smoke_wheel.py` and `scripts/smoke_publish.py`
+  sign carry spec v0.1.20 §8.7.5 item 7's shape for a `scripted-recomputation/` record: at least
+  one `queries` entry (a program run naming its `tool` and pinning its input by SHA-256 in
+  `arguments`) and `trace` `{"resourceSpans": []}`. They carried `queries` `[]` and `trace` `{}`,
+  which the CLI signs and the profile does not admit. `tests/test_example_inputs.py` holds the
+  three to that shape and signs and verifies the quick-start's input as written.
+- Tests: the seed scanner (`tests/guards.py`) folds expressions of string literals before matching
+  (`+`, `sep.join` over a list or tuple of literals, an f-string of literals), so the seed
+  variable's name built at run time from literals is caught; the offender tree gains one module of
+  each kind. The run-time guards drive `declare`, and both assert the set of commands they drove.
+  `tests/test_publish_script.py` evaluates each `--env-file` the publish script prints.
+
 ## 0.3.0 — 2026-12-19
 
 - The vendored CLI moves from `@typedstandards/cli` 0.2.0 to 0.4.0 (`CLI_VERSION = "0.4.0"`). The

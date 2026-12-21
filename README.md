@@ -62,11 +62,25 @@ signed = ts.sign(
         "captureMethod": "script-run",
         "prompt": "Recompute the summary table.",
         "promptVisibility": "full_text",
-        "queries": [],
+        "queries": [
+            {
+                "tool": "jupyter nbconvert",
+                "operationType": "script-run",
+                "arguments": {
+                    "command": "jupyter nbconvert --to notebook --execute --inplace analysis.ipynb",
+                    "inputs": [
+                        {
+                            "path": "data.csv",
+                            "sha256": "492d5ea496056f1a6a6592241032fab764c321596317930b4fa0e1e8bc3b7470",
+                        }
+                    ],
+                },
+            }
+        ],
         "dataSources": [],
         "cost": {"model": "none"},
         "skillMetadata": {},
-        "trace": {},
+        "trace": {"resourceSpans": []},
         "signer": {"bindingTier": "pseudonymous", "displayName": "Example analyst"},
     },
     output_file="analysis.ipynb",
@@ -75,6 +89,12 @@ signed = ts.sign(
 bundle = ts.view(signed, visibility="public", title="Example analysis")
 result = ts.verify(bundle)  # {ok, nodeId, failures, checks, lifecycle}
 ```
+
+A `scripted-recomputation/` record carries at least one `queries` entry, recording the step that
+produced or obtained the content: here the program run, naming the program in `tool` and pinning
+each input it read by its SHA-256 (hex, of the file's bytes) in `arguments`. `ts.pin` returns the
+entry for a file fetched by URL. `trace` is `{"resourceSpans": []}` when no trace was captured
+(spec §8.7.5, item 7). The CLI signs an input without these; the profile asks for them.
 
 Each function returns the CLI's stdout parsed as JSON. An input may be a mapping (written as JSON
 to a temporary file the CLI reads) or the path of a JSON file.
